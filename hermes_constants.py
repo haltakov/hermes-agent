@@ -445,7 +445,7 @@ def _version_probe_ok(path: str) -> bool:
     return result is not None and result.returncode == 0
 
 
-_HERMES_NODE_TARGET_MAJOR = int(os.environ.get("HERMES_NODE_TARGET_MAJOR", "22"))
+_HERMES_NODE_TARGET_MAJOR = int(os.environ.get("HERMES_NODE_TARGET_MAJOR", "26"))
 _managed_node_heal_attempted = False
 _NODE_BOOTSTRAP_SCRIPT = Path(__file__).resolve().parent / "scripts" / "lib" / "node-bootstrap.sh"
 
@@ -743,6 +743,9 @@ def _managed_node_tree_outdated(home: Path | None = None) -> bool:
         # final releases, so node-gyp cannot build node-pty. Mirrors node_satisfies_build() in install.sh.
         if "-" in version:
             return True
+        if major == 26 and _HERMES_NODE_TARGET_MAJOR == 26:
+            parts = version.split(".")
+            return len(parts) != 3 or not all(p.isdigit() for p in parts) or tuple(map(int, parts)) < (26, 15, 1)
         return major < _HERMES_NODE_TARGET_MAJOR
     return False
 

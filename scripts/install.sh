@@ -968,12 +968,7 @@ check_cxx_compiler() {
     return 1
 }
 
-# The dependency tree supports Node 22.22+, 24.11+, and 26+. nanoid 6 excludes
-# Node 23 and 25 while its >=26 arm accepts later releases, and @babel/* 8.x
-# requires ^22.18.0 || >=24.11.0 — so accepting 23/25 or an early Node 24
-# here only defers the failure to `npm ci` under engine-strict. Keep this in
-# sync with the root package.json. Anything outside the supported lines is
-# replaced with the Hermes-managed Node $NODE_VERSION.
+# Keep the Node 26 security floor in sync with package.json.
 node_satisfies_build() {
     local ver="${1#v}"
     # Pre-release builds are rejected outright, however new they are. `node-pty`
@@ -989,10 +984,10 @@ node_satisfies_build() {
     local minor="${ver#*.}"; minor="${minor%%.*}"
     case "$major" in ''|*[!0-9]*) return 1 ;; esac
     case "$minor" in ''|*[!0-9]*) minor=0 ;; esac
-    if [ "$major" -eq 22 ] && [ "$minor" -ge 22 ]; then return 0; fi
-    if [ "$major" -eq 24 ] && [ "$minor" -ge 11 ]; then return 0; fi
-    if [ "$major" -ge 26 ]; then return 0; fi
-    return 1
+    [[ "$ver" =~ ^26\.[0-9]+\.[0-9]+$ ]] || return 1
+    local patch="${ver##*.}"
+    case "$patch" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$major" -eq 26 ] && { [ "$minor" -gt 15 ] || { [ "$minor" -eq 15 ] && [ "$patch" -ge 1 ]; }; }
 }
 
 # npm 11.10.0–11.16.x honor `min-release-age` but ignore
@@ -1059,7 +1054,7 @@ check_node() {
     if command -v node &> /dev/null && ! command -v npm &> /dev/null; then
         log_warn "node found but npm is not on PATH (stray node symlink?) — installing Hermes-managed Node $NODE_VERSION LTS..."
     elif command -v node &> /dev/null; then
-        log_warn "Node.js $(node --version) is unsupported (Hermes requires Node 22.22+, 24.11+, or 26+) — installing Hermes-managed Node $NODE_VERSION..."
+        log_warn "Node.js $(node --version) is unsupported (Hermes requires Node 26.15.1 or later in the 26.x line) — installing Hermes-managed Node $NODE_VERSION..."
     elif [ "$DISTRO" = "termux" ]; then
         log_info "Node.js not found — installing Node.js via pkg..."
     else
@@ -1070,11 +1065,7 @@ check_node() {
 
 # Download and adopt one Node release line (e.g. 26) into ~/.hermes/node/.
 #
-# Split out of install_node() so the caller can walk a list of candidate lines.
-# A line is rejected — and the caller should try an older one — when nodejs.org
-# publishes no tarball for this platform, when the download or extraction
-# fails, or when the tree it ships fails node_satisfies_build.
-#
+# Verify the candidate before replacing the managed installation.
 # Returns 0 with the tree in place, PATH exported and HAS_NODE=true; 1 when the
 # line is unusable. Nothing on disk is replaced until the candidate passes, so
 # a rejected line leaves any existing managed Node untouched.
@@ -1250,16 +1241,9 @@ install_node() {
             ;;
     esac
 
-    # Try the target line first, then the two previous even-numbered (LTS)
-    # lines. Whether a line is usable cannot be known from its index page —
-    # see install_node_line — and stepping down beats adopting a Node that
-    # leaves every native dependency unbuildable.
-    local node_line
-    for node_line in "$NODE_VERSION" "$((NODE_VERSION - 2))" "$((NODE_VERSION - 4))"; do
-        if install_node_line "$node_line" "$node_os" "$node_arch"; then
-            return 0
-        fi
-    done
+    if install_node_line "$NODE_VERSION" "$node_os" "$node_arch"; then
+        return 0
+    fi
 
     log_warn "No usable Node.js release line found for $node_os-$node_arch"
     log_info "Install manually: https://nodejs.org/en/download/"

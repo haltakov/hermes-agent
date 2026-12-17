@@ -392,7 +392,7 @@ $PythonVersion = "3.11"
 # Resolve-AvailablePythonVersion.
 $PythonFallbackVersions = @("3.12", "3.13", "3.10")
 $PythonFindTimeoutMs = 30000
-$NodeVersion = "22"
+$NodeVersion = "26"
 # The npm range the root package.json pins in `engines.npm`.  A constant rather
 # than a manifest read like the POSIX side does: Test-Node runs BEFORE the repo
 # is cloned, so there is usually no package.json on disk yet (and none at all
@@ -1774,11 +1774,7 @@ function Set-GitBashEnvVar {
     Write-Info "If needed, set HERMES_GIT_BASH_PATH manually to your bash.exe path."
 }
 
-# The dependency tree supports Node 22.22+, 24.11+, and 26+. nanoid 6 excludes
-# Node 23 and 25 while its >=26 arm accepts later releases, and @babel/* 8.x
-# requires ^22.18.0 || >=24.11.0 -- so accepting 23/25 or an early Node 24
-# only defers the failure to `npm ci` under engine-strict. Keep this in sync
-# with the root package.json.
+# Keep the Node 26 security floor in sync with package.json.
 function Test-NodeVersionOk {
     param([string]$Version)
     if ($Version -match '-') { return $false }
@@ -1787,9 +1783,7 @@ function Test-NodeVersionOk {
     } catch {
         return $false
     }
-    if ($v.Major -eq 22) { return ($v.Minor -ge 22) }
-    if ($v.Major -eq 24) { return ($v.Minor -ge 11) }
-    return ($v.Major -ge 26)
+    return ($v.Major -eq 26 -and $v -ge [version]"26.15.1")
 }
 
 # Accept a system Node only when its companion npm also satisfies the same
@@ -1802,7 +1796,7 @@ function Test-SystemNodeReady {
     if (Test-NodeVersionOk $version) {
         Ensure-NodeExeOnPath | Out-Null
     } else {
-        Write-Warn "Node.js $version is unsupported (Hermes requires Node 22.22+, 24.11+, or 26+)"
+        Write-Warn "Node.js $version is unsupported (Hermes requires Node 26.15.1 or later in the 26.x line)"
         return $false
     }
 

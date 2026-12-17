@@ -40,7 +40,7 @@ def _run_node_deps_stage(
         '{"name":"tui-regression-probe","private":true}\n',
         encoding="utf-8",
     )
-    _write_executable(bin_dir / "node", "#!/bin/sh\necho v26.0.0\n")
+    _write_executable(bin_dir / "node", "#!/bin/sh\necho v26.15.1\n")
     _write_executable(
         bin_dir / "npm",
         """#!/bin/sh

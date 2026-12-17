@@ -18,13 +18,13 @@
 #   if [ "$HERMES_NODE_AVAILABLE" = true ]; then ...; fi
 #
 # Env inputs (set before sourcing to override defaults):
-#   HERMES_NODE_MIN_VERSION   (default: 20)   — accepted on PATH
-#   HERMES_NODE_TARGET_MAJOR  (default: 22)   — installed when we install
+#   HERMES_NODE_MIN_VERSION   (default: 26)   — accepted on PATH
+#   HERMES_NODE_TARGET_MAJOR  (default: 26)   — installed when we install
 #   HERMES_HOME               (default: $HOME/.hermes)
 # ============================================================================
 
-HERMES_NODE_MIN_VERSION="${HERMES_NODE_MIN_VERSION:-20}"
-HERMES_NODE_TARGET_MAJOR="${HERMES_NODE_TARGET_MAJOR:-22}"
+HERMES_NODE_MIN_VERSION="${HERMES_NODE_MIN_VERSION:-26}"
+HERMES_NODE_TARGET_MAJOR="${HERMES_NODE_TARGET_MAJOR:-26}"
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
 HERMES_NODE_AVAILABLE=false
 
@@ -174,10 +174,16 @@ _nb_node_is_prerelease() {
     esac
 }
 
+_nb_patched_node() {
+    local ver="${1#v}"
+    [[ "$ver" =~ ^26\.([0-9]+)\.([0-9]+)$ ]] || return 1
+    (( BASH_REMATCH[1] > 15 || (BASH_REMATCH[1] == 15 && BASH_REMATCH[2] >= 1) ))
+}
+
 _nb_have_modern_node() {
     command -v node >/dev/null 2>&1 || return 1
     _nb_node_is_prerelease && return 1
-    [ "$(_nb_node_major)" -ge "$HERMES_NODE_MIN_VERSION" ]
+    _nb_patched_node "$(node --version)" && [ "$(_nb_node_major)" -ge "$HERMES_NODE_MIN_VERSION" ]
 }
 
 # ---------------------------------------------------------------------------
@@ -322,6 +328,11 @@ _nb_install_bundled_node() {
             ;;
     esac
 
+    if ! _nb_patched_node "$("$extracted/bin/node" --version 2>/dev/null)"; then
+        _nb_warn "Expected a stable Node 26 release at or above 26.15.1"
+        rm -rf "$tmp"
+        return 1
+    fi
     mkdir -p "$HERMES_HOME"
     rm -rf "$HERMES_HOME/node"
     mv "$extracted" "$HERMES_HOME/node"
@@ -384,6 +395,7 @@ _nb_managed_node_outdated() {
         ver="$("$probe" --version 2>/dev/null)" || return 1
         major="${ver#v}"; major="${major%%.*}"
         case "$major" in ''|*[!0-9]*) return 1 ;; esac
+        if [ "$HERMES_NODE_TARGET_MAJOR" = 26 ] && ! _nb_patched_node "$ver"; then return 0; fi
         [ "$major" -lt "$HERMES_NODE_TARGET_MAJOR" ] && return 0
         return 1
     done
