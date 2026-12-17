@@ -41,21 +41,14 @@ RUN apt-get -o Acquire::Retries=3 update && \
     make install
 
 FROM ghcr.io/astral-sh/uv:0.11.6-python3.13-trixie@sha256:b3c543b6c4f23a5f2df22866bd7857e5d304b67a564f4feab6ac22044dde719b AS uv_source
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS node_source
-ARG TARGETARCH
-ENV NODE_VERSION=26.15.1
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libatomic1 libstdc++6 && rm -rf /var/lib/apt/lists/*
-RUN set -eu; case "$TARGETARCH" in \
-      amd64) arch=x64; sha=1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd ;; \
-      arm64) arch=arm64; sha=445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5 ;; \
-      *) exit 1 ;; \
-    esac; \
-    curl -fsSL --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.gz" -o /node.tar.gz; \
-    echo "$sha  /node.tar.gz" | sha256sum -c -; \
-    tar -xzf /node.tar.gz -C /usr/local --strip-components=1 --no-same-owner; \
-    rm /node.tar.gz; \
-    test "$(node -v)" = "v$NODE_VERSION"; npm -v
-
+# Node 26 source stage. Debian trixie's bundled nodejs is pinned to 20.x
+# which reached EOL in April 2026 — we copy node + npm from the upstream
+# node:26 image instead (Hermes pins its toolchain to Node 26 everywhere).
+# Bookworm-based slim image used so the produced binary links
+# against glibc 2.36, which runs cleanly on our Debian 13 (trixie, glibc
+# 2.41) runtime.  Bumping to a new Node major is a one-line ARG change; see
+# #4977.
+FROM node:26.15.1-bookworm-slim@sha256:f0998f07e1c8e9b5a537a36d4ca451c4a396716763543034a03d417f437af702 AS node_source
 FROM debian:13.4
 
 # Disable Python stdout buffering to ensure logs are printed immediately.
@@ -159,7 +152,7 @@ RUN useradd -u 10000 -m -d /opt/data hermes
 COPY --chmod=0755 --from=uv_source /usr/local/bin/uv /usr/local/bin/uvx /usr/local/bin/
 
 # Node 26: copy the node binary plus the bundled npm JS install from the
-# verified release archive.  npm and npx are recreated as symlinks because they're
+# upstream image.  npm and npx are recreated as symlinks because they're
 # symlinks in the source image (and need to live on PATH).
 #
 # No corepack: Node unbundled it upstream, so node:26 ships only npm in
