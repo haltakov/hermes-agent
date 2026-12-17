@@ -42,10 +42,10 @@ Assert-Equal $false (Test-NpmVersionOk '12.0.0' '^12.0.0') 'unsupported range sy
 # Controlled command surface used by the real Test-Node function.
 $script:FakeNpmAvailable = $true
 $script:FakeNpmVersion = '11.16.0'
-$script:FakeNodeVersion = 'v24.18.0'
+$script:FakeNodeVersion = 'v26.15.1'
 $script:DownloadAttempts = 0
 $script:HasNode = $null
-$NodeVersion = '22'
+$NodeVersion = '26'
 
 function node { $script:FakeNodeVersion }
 function npm.cmd { $script:FakeNpmVersion }
@@ -99,19 +99,25 @@ function Invoke-SystemNodeProbe {
 
 Write-Host ''
 Write-Host '-- system Node acceptance --'
-$result = Invoke-SystemNodeProbe 'v24.18.0' '11.17.0'
+$result = Invoke-SystemNodeProbe 'v26.15.1' '11.17.0'
 Assert-Equal $true $result.HasNode 'compatible system Node/npm is accepted'
 Assert-Equal 0 $result.DownloadAttempts 'compatible system npm avoids managed download'
 
-$result = Invoke-SystemNodeProbe 'v22.22.0' '10.9.8'
+$result = Invoke-SystemNodeProbe 'v26.15.1' '11.21.3'
 Assert-Equal $true $result.HasNode 'minimum Node with bundled npm is accepted'
 Assert-Equal 0 $result.DownloadAttempts 'bundled npm avoids managed download'
 
-$result = Invoke-SystemNodeProbe 'v24.18.0' '11.16.0'
+foreach ($oldVersion in @('v22.22.0', 'v24.18.0', 'v26.15.0')) {
+    $result = Invoke-SystemNodeProbe $oldVersion '11.21.3'
+    Assert-Equal $false $result.HasNode "unsupported $oldVersion is rejected"
+    Assert-Equal 1 $result.DownloadAttempts "unsupported $oldVersion triggers managed download"
+}
+
+$result = Invoke-SystemNodeProbe 'v26.15.1' '11.16.0'
 Assert-Equal $false $result.HasNode 'incompatible system npm is not accepted'
 Assert-Equal 1 $result.DownloadAttempts 'incompatible system npm falls through to managed Node'
 
-$result = Invoke-SystemNodeProbe 'v24.18.0' '' $false
+$result = Invoke-SystemNodeProbe 'v26.15.1' '' $false
 Assert-Equal $false $result.HasNode 'missing system npm is not accepted'
 Assert-Equal 1 $result.DownloadAttempts 'missing system npm falls through to managed Node'
 

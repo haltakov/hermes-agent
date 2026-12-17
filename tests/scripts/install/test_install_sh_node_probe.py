@@ -49,7 +49,7 @@ def _extract_node_satisfies_build() -> str:
 def _make_node_tarball(path: Path, node_body: str) -> None:
     """A .tar.xz-named gzip archive — both bsdtar and modern GNU tar sniff
     compression by content, so the extension mismatch is irrelevant here."""
-    root = "node-v26.7.0-linux-x64"
+    root = "node-v26.15.1-linux-x64"
     with tarfile.open(path, "w:gz") as tar:
         for name, body, mode in (
             (f"{root}/bin/node", node_body, 0o755),
@@ -93,7 +93,7 @@ def _run_install_node(tmp_path: Path, node_body: str) -> tuple[int, str, str, li
         "if [ \"${3:-}\" = \"-o\" ]; then\n"
         '    cp "$FIXTURE" "$4"\n'
         "else\n"
-        "    echo 'node-v26.7.0-linux-x64.tar.xz'\n"
+        "    echo 'node-v26.15.1-linux-x64.tar.xz'\n"
         "fi\n",
     )
     _stub("sudo", "#!/bin/sh\nshift_if_env() { :; }\nexec env \"$@\"\n")
@@ -162,7 +162,7 @@ BROKEN_NODE = (
     "exit 127\n"
 )
 
-HEALTHY_NODE = "#!/bin/sh\necho v26.7.0\n"
+HEALTHY_NODE = "#!/bin/sh\necho v26.15.1\n"
 
 
 def test_broken_node_degrades_with_clear_error(tmp_path: Path) -> None:
@@ -197,7 +197,7 @@ def test_healthy_node_reports_success(tmp_path: Path) -> None:
     code, stdout, stderr, _ = _run_install_node(tmp_path, HEALTHY_NODE)
 
     assert code == 0, stderr
-    assert "Node.js v26.7.0 installed" in stdout
+    assert "Node.js v26.15.1 installed" in stdout
     assert "HAS_NODE=true" in stdout
 
 

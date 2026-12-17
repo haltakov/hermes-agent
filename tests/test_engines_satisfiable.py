@@ -151,24 +151,12 @@ class TestEnginesAreSatisfiable:
             "Hermes-managed install cannot run npm ci."
         )
 
-    def test_desktop_node_floor_is_not_stricter_than_its_toolchain(self):
-        """apps/desktop must not demand more Node than its own build tools do.
-
-        Vite is the real constraint (it needs `node:util.styleText`). Raising
-        the desktop floor beyond it silently force-migrates every user's
-        toolchain for no dependency reason.
-        """
+    def test_desktop_matches_security_floor(self):
         desktop = json.loads((REPO_ROOT / "apps" / "desktop" / "package.json").read_text())
-        node_range = desktop["engines"]["node"]
-        # The tightest floor any dependency actually declares (react-router
-        # 8.3.0 -> >=22.22.0). If this legitimately rises, the assertion
-        # documents the reason for the bump rather than blocking it.
-        assert _satisfies_range("22.22.0", node_range), (
-            f"apps/desktop engines.node is {node_range!r}, which rejects Node "
-            "22.12 — stricter than Vite requires. A desktop floor above the "
-            "build toolchain's own floor replaces working user toolchains for "
-            "nothing."
-        )
+        spec = desktop["engines"]["node"]
+        assert spec == _root_manifest()["engines"]["node"]
+        assert _satisfies_range("26.15.1", spec)
+        assert not _satisfies_range("26.15.0", spec)
 
 
 class TestExcludedNpmBand:
@@ -283,7 +271,11 @@ class TestDeclaredFloorsClearTheLockedTree:
         for arm in node_range.split("||"):
             arm = arm.strip()
             major, minor = _parse_major_minor_patch(arm.lstrip("^>="))[:2]
-            if arm.startswith("^") and minor > 0:
+            if major == 26:
+                assert '[ "$major" -eq 26 ]' in install_sh
+                assert '[ "$patch" -ge 1 ]' in install_sh
+                assert '[version]"26.15.1"' in install_ps1
+            elif arm.startswith("^") and minor > 0:
                 sh_gate = f'[ "$major" -eq {major} ] && [ "$minor" -ge {minor} ]'
                 ps1_gate = f"if ($v.Major -eq {major}) {{ return ($v.Minor -ge {minor}) }}"
                 assert sh_gate in install_sh, (

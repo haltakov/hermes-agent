@@ -53,10 +53,12 @@ def test_prerelease_node_never_satisfies_the_build_floor() -> None:
 
 
 def test_final_releases_still_satisfy_the_build_floor() -> None:
-    """The guard must not cost us any version that actually works."""
-    assert _node_satisfies_build("v22.22.0")  # the floor itself
-    assert _node_satisfies_build("v24.20.0")
-    assert _node_satisfies_build("v26.8.0")  # a real 26 release, once one ships
+    assert _node_satisfies_build("v26.15.1")
+    assert _node_satisfies_build("v26.16.0")
+    assert not _node_satisfies_build("v26.15.0")
+    assert not _node_satisfies_build("v26.14.9")
+    assert not _node_satisfies_build("v24.20.0")
+    assert not _node_satisfies_build("v27.0.0")
 
 
 def test_versions_below_the_floor_are_still_rejected() -> None:
@@ -65,12 +67,8 @@ def test_versions_below_the_floor_are_still_rejected() -> None:
     assert not _node_satisfies_build("not-a-version")
 
 
-def test_install_node_falls_back_to_an_older_release_line(tmp_path: Path) -> None:
-    """A rejected line must not end the install — the next one is tried.
-
-    install_node_line() cannot be exercised here (it downloads), so it is
-    stubbed to reject 26 the way a pre-release tarball does and accept 24.
-    """
+def test_install_node_never_falls_back_to_an_unsupported_line(tmp_path: Path) -> None:
+    """A rejected Node 26 download must not trigger a Node 24 installation."""
     body = _extract_function(INSTALL_SH.read_text(encoding="utf-8"), "install_node")
     script = f"""
 set -e
@@ -96,8 +94,8 @@ install_node
         env={"PATH": "/usr/bin:/bin", "TRIED": str(tried)},
     )
     assert result.returncode == 0, result.stderr
-    # 26 first, then the previous even (LTS) line; stops once one works.
-    assert tried.read_text(encoding="utf-8").split() == ["26", "24"]
+    # An older line cannot satisfy the workspace engine.
+    assert tried.read_text(encoding="utf-8").split() == ["26"]
 
 
 def test_downloaded_tree_is_probed_before_it_replaces_anything() -> None:
