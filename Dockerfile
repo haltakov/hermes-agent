@@ -41,14 +41,20 @@ RUN apt-get -o Acquire::Retries=3 update && \
     make install
 
 FROM ghcr.io/astral-sh/uv:0.11.6-python3.13-trixie@sha256:b3c543b6c4f23a5f2df22866bd7857e5d304b67a564f4feab6ac22044dde719b AS uv_source
-# Node 26 source stage. Debian trixie's bundled nodejs is pinned to 20.x
-# which reached EOL in April 2026 — we copy node + npm from the upstream
-# node:26 image instead (Hermes pins its toolchain to Node 26 everywhere).
-# Bookworm-based slim image used so the produced binary links
-# against glibc 2.36, which runs cleanly on our Debian 13 (trixie, glibc
-# 2.41) runtime.  Bumping to a new Node major is a one-line ARG change; see
-# #4977.
-FROM node:26-bookworm-slim@sha256:9e6f9357d371591e32ab6f2d8a26d63bdd0d17c29eee3f4f3e7e454d9634bf73 AS node_source
+# Use the official patched binaries until the Node images include the JSON.parse fix.
+FROM scratch AS archive-amd64
+ADD --checksum=sha256:1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz /node.tar.gz
+FROM scratch AS archive-arm64
+ADD --checksum=sha256:445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5 https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.gz /node.tar.gz
+FROM archive-${TARGETARCH} AS node-archive
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS patched-node
+ENV NODE_VERSION=26.15.1
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libatomic1 libstdc++6 && rm -rf /var/lib/apt/lists/*
+RUN --mount=from=node-archive,source=/node.tar.gz,target=/node.tar.gz \
+    tar -xzf /node.tar.gz -C /usr/local --strip-components=1 --no-same-owner \
+    && test "$(node -v)" = "v$NODE_VERSION" && npm -v
+
+FROM patched-node AS node_source
 FROM debian:13.4
 
 # Disable Python stdout buffering to ensure logs are printed immediately.
